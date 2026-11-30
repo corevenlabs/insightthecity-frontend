@@ -57,7 +57,7 @@ export default function ExperienceDetailScreen() {
   const currentDrop=experience&&experience.id===id&&['active','scheduled','checking'].includes(dropClock.phase)?experience.drop:null;
   const dropReservation=useBenefitReservation(currentDrop?.action==='qr'&&dropClock.phase==='active'&&token?id:undefined,token,benefitCode?.reference,true);
   const [dropPrivateCode,setDropPrivateCode]=useState<{scope:string;version:string;code:string}|null>(null);
-  const visibleCode = benefitCode?.scope === requestScope && (benefitCode.source==='drop'?dropClock.phase==='active'&&benefitCode.version===currentDrop?.version:!currentDrop&&!schedule.blocked) ? benefitCode : null;
+  const visibleCode = benefitCode?.scope === requestScope && (benefitCode.source==='drop'?dropClock.phase==='active'&&benefitCode.version===currentDrop?.version&&(currentDrop?.access==='free'||Boolean(user?.is_premium)):!currentDrop&&!schedule.blocked) ? benefitCode : null;
   const [heroTextLayout, setHeroTextLayout] = useState<{ key: string; height: number } | null>(null);
   const { width: availableWidth, height: screenHeight, fontScale = 1 } = useResponsiveLayout();
   const screenWidth = Math.min(availableWidth, 860);

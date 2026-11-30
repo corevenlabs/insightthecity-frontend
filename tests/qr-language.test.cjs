@@ -208,3 +208,7 @@ test('iOS and Android Drop external buttons request a fresh server grant and res
  h.setSchedule({drop:{...drop,phase:'ended'}});const ended=h.render();assert.ok(!ended.some(x=>x.type==='text'&&x.children.includes('DROP-ONLY')));externalButton(ended).props.onPress();await settle();assert.equal(requests,1);assert.equal(h.opened[1],externalOffer.benefitUrl);
  }
 });
+
+test('a members-only Drop QR immediately hides when membership is removed',async()=>{
+ const h=harness({scheduleOverrides:{drop:activeDrop()}});h.render();await settle();h.render().find(x=>x.type==='button'&&x.props.accessibilityLabel==='OBTENER BENEFICIO: Venue').props.onPress();await settle();assert.equal(h.render().find(x=>x.type==='modal').props.visible,true);h.setPremium(false);assert.equal(h.render().find(x=>x.type==='modal').props.visible,false);
+});
