@@ -1,8 +1,10 @@
+import type {DropOffer} from '../lib/drops';
 export type ExperienceAccess = 'free' | 'premium';
 export type ExperienceRegion = 'NY' | 'NJ';
 export type BenefitAction = 'none' | 'external' | 'qr';
 
 export type Experience = {
+  drop?:DropOffer|null;
   instagramUrl?: string | null;
   tiktokUrl?: string | null;
   facebookUrl?: string | null;

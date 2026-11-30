@@ -1346,7 +1346,26 @@ export const UI_TRANSLATIONS = {
   "Al usar ITC Club aceptas nuestros Términos y Condiciones y nuestra Política de Privacidad.": {
     "en": "By using ITC Club you agree to our Terms and Conditions and Privacy Policy.",
     "pt": "Ao usar o ITC Club, você aceita nossos Termos e Condições e nossa Política de Privacidade."
-  }
+  },
+"Por tiempo limitado": {"en": "For a limited time", "pt": "Por tempo limitado"},
+"Termina en": {"en": "Ends in", "pt": "Termina em"},
+"PROMOCIÓN DROP": {"en": "DROP OFFER", "pt": "OFERTA DROP"},
+"Precio habitual": {"en": "Regular price", "pt": "Preço normal"},
+"La promoción finalizó. La experiencia sigue disponible con su oferta habitual.": {"en": "The promotion has ended. The experience remains available with its regular offer.", "pt": "A promoção terminou. A experiência continua disponível com sua oferta habitual."},
+"No hay Drops activos por ahora.": {"en": "There are no active Drops right now.", "pt": "Não há Drops ativos no momento."},
+"Válido hasta": {"en": "Valid until", "pt": "Válido até"},
+"Promoción no disponible.": {"en": "Promotion unavailable.", "pt": "Promoção indisponível."},
+"Inicia sesión para obtenerlo": {"en": "Sign in to claim it", "pt": "Entre para obter"},
+"El QR vence al finalizar la promoción o en 24 horas.": {"en": "The QR expires when the promotion ends or after 24 hours.", "pt": "O QR vence ao terminar a promoção ou após 24 horas."},
+"La promoción todavía no comienza o ya finalizó. Revisa la oferta habitual.": {"en": "The promotion has not started or has ended. Check the regular offer.", "pt": "A promoção ainda não começou ou já terminou. Confira a oferta habitual."},
+"Ya utilizaste el máximo permitido para este Drop.": {"en": "You have reached the limit for this Drop.", "pt": "Você atingiu o limite deste Drop."},
+"La promoción está agotada.": {"en": "This promotion is sold out.", "pt": "Esta promoção está esgotada."},
+"Tu cuenta no está disponible.": {"en": "Your account is unavailable.", "pt": "Sua conta está indisponível."},
+
+"Este Drop se obtiene por enlace.": {"en":"This Drop is redeemed through a link.","pt":"Este Drop é resgatado por um link."},
+"Este Drop se obtiene con QR.": {"en":"This Drop is redeemed with a QR code.","pt":"Este Drop é resgatado por um código QR."},
+"Inicia sesión para obtener el QR.": {"en":"Sign in to get your QR code.","pt":"Entre para obter seu código QR."},
+"Drop no disponible.": {"en": "Drop unavailable.", "pt": "Drop indisponível."}
 } as const;
 
 export function translateUi(language: AppLanguage, source: string, params?: Record<string, string | number>): string {

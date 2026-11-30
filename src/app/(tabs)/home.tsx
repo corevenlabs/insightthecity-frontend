@@ -1,3 +1,5 @@
+import {DropCard} from '../../components/DropCard';
+import {dropState} from '../../lib/drops';
 import { itcRecommendedExperiences } from '../../lib/itcRecommendations';
 import { useHomeEntrance } from '../../hooks/useHomeEntrance';
 import { HomeCardsSkeleton } from '../../components/HomeCardsSkeleton';
@@ -340,10 +342,19 @@ export default function HomeScreen() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
+  const [dropTick,setDropTick]=useState(()=>Date.now());
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchActive = searchOpen && searchQuery.trim().length > 0;
+  const hasDrops=catalog.some(item=>!!item.drop&&item.drop.phase!=='ended');
+  useFocusEffect(useCallback(()=>{
+    if(!hasDrops)return;
+    let alive=true;
+    const clock=setInterval(()=>setDropTick(Date.now()),1000);
+    const refresh=setInterval(()=>{void fetchExperiences(undefined,language).then(rows=>{if(alive)setCatalog(rows);}).catch(()=>undefined);},30000);
+    return()=>{alive=false;clearInterval(clock);clearInterval(refresh);};
+  },[hasDrops,language]));
 
   useFocusEffect(useCallback(() => {
     let alive = true;
@@ -434,6 +445,11 @@ export default function HomeScreen() {
         </ScrollView>}
         {selectedTags.length > 0 && !clubBenefits.some(item => matchesExperienceTags(item, selectedTags)) && <Text style={styles.emptyText}>{ui('No hay beneficios con estos filtros.')}</Text>}
 
+        {catalog.some(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase))&&<>
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>DROPS</Text><TouchableOpacity style={styles.sectionHeaderAction} accessibilityRole="button" onPress={()=>router.push('/drops')}><Text style={styles.seeMore}>{t('common.seeAll')}</Text><Ionicons name="chevron-forward" size={16} color={COLORS.gold}/></TouchableOpacity></View>
+        <Text style={[styles.emptyText,{color:'#FFFFFF',marginTop:-8,marginBottom:12}]}>{ui('Por tiempo limitado')}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.benefitsCarousel}>{catalog.filter(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase)).map(item=><DropCard key={item.id} experience={item} width={benefitCardWidth}/>)}</ScrollView>
+        </>}
         {/* ITC RECOMIENDA */}
 
         <View style={styles.sectionHeader}>

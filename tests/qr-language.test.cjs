@@ -3,12 +3,13 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'), vm=require('node:vm'), ts=require('typescript');
 function load(file, deps, React){const m={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText,{React,exports:m.exports,module:m,require:n=>{if(!(n in deps))throw Error('Missing '+n);return deps[n];},fetch:(...args)=>deps.fetch(...args),URL,URLSearchParams,Date,AbortController,setTimeout:deps.setTimeout||setTimeout,clearTimeout:deps.clearTimeout||clearTimeout,setInterval:()=>0,clearInterval:()=>{}});return m.exports;}
 function nodes(n){return Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.children||[])]:[];}
-function harness({summary=true,scheduleOverrides={},platform='ios',fetchDetail,openLink,premium=true,anonymous=false,linkTimers={},contentTimers={}}={}){
+function harness({summary=true,scheduleOverrides={},platform='ios',fetchDetail,openLink,premium=true,anonymous=false,linkTimers={},contentTimers={},dropResponse}={}){
  let cursor=0,effects=[],lang='es',token='account-one',pendingTranslation,issues=0,reserved=false;
  const opened=[],routes=[];let detailRequests=0;const slots=[]; const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
  const React={createElement:(type,props,...children)=>({type,props:props||{},children}),useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},useCallback:fn=>fn,useRef(initial){const i=cursor++;return slots[i]??(slots[i]={current:initial});},useEffect(fn,deps){const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps)){const prev=slots[i];effects.push(()=>{prev?.cleanup?.();slots[i]={deps,cleanup:fn()};});}}};
  const item={id:'venue',title:'Venue',access:'premium',benefitAction:'qr',couponStatus:'available',image:'https://example.test/photo',includes:[],description:'Source',cardDescription:summary?'Cocina peruana de temporada, ideal para compartir.':undefined,recommendation:'Source',memberBenefit:'20% OFF',...scheduleOverrides};
  const deps={react:React,'../constants/api':{API_URL:'https://api.example.test'},fetch:async(url,options)=>{
+  if(url.includes('/api/drops/')&&dropResponse)return dropResponse(url,options);
   if(url.endsWith('/reservation'))return {ok:true,json:async()=>({reserved})};
   issues++;reserved=true;return {ok:true,json:async()=>({qrDataUrl:'data:image/png;base64,SAME',reference:'ITC-7',expiresAt:new Date(Date.now()+86400000).toISOString()})};
  }};
@@ -16,6 +17,8 @@ function harness({summary=true,scheduleOverrides={},platform='ios',fetchDetail,o
  Object.assign(deps,{
   '../components/PublicationGallery':{PublicationGallery:'gallery'},'../components/ExperienceSocialLinks':{ExperienceSocialLinks:'social'},'../components/ExperienceLocation':{ExperienceLocation:'location'},'../components/typography':{Text:'text'},'../lib/partnerDisclosure':{partnerDisclosure:()=>null},'../components/ClubLogo':{ClubLogo:'logo'},'../hooks/useResponsiveLayout':{useResponsiveLayout:()=>({width:390,height:844})},'../components/SaveButton':{SaveButton:'save'},'../context/SavedContext':{savedExperience:x=>x},'@/context/LanguageContext':{useLanguage:()=>({language:lang,ui:s=>s})},'@/components/ExperienceTags':{ExperienceTags:'tags'},'@/lib/experienceFilters':{getExperienceTags:()=>[]},'@/components/ExpandableContent':{ExpandableSection:'section',ExpandableText:'expand'},'@expo/vector-icons':{Ionicons:'icon'},'expo-router':{router:{push:path=>routes.push(path)},useLocalSearchParams:()=>({id:'venue'})},'expo-web-browser':{},'expo-linear-gradient':{LinearGradient:'gradient'},'react-native':{Linking:{openURL:url=>{opened.push(url);return openLink?openLink(url):Promise.resolve();}},Platform:{OS:platform},AppState:{addEventListener:()=>({remove(){}})},ActivityIndicator:'busy',FlatList:'list',Image:'image',Modal:'modal',ScrollView:'scroll',TouchableOpacity:'button',View:'view',StyleSheet:{create:x=>x}},'react-native-safe-area-context':{SafeAreaProvider:'safe-provider',SafeAreaView:'safe'},'../context/AuthContext':{useAuth:()=>({user:anonymous?null:{id:token,is_premium:premium},token:anonymous?null:token})},'../lib/experiences':{fetchExperience:async(id,language,auth,signal)=>fetchDetail?fetchDetail(item,++detailRequests,signal):language==='es'?item:new Promise(resolve=>{pendingTranslation=()=>resolve({...item,memberBenefit:'Localized',cardDescription:summary?(language==='en'?'Seasonal Peruvian food, perfect for sharing.':'Cozinha peruana sazonal, ideal para compartilhar.'):undefined,couponStatus:'sold_out'});})},'../lib/benefits':benefits,
  });
+ deps['../lib/drops']=load('src/lib/drops.ts',deps,React);
+ deps['../lib/dropAccess']=load('src/lib/dropAccess.ts',deps,React);
  deps['../lib/privateBenefits']=load('src/lib/privateBenefits.ts',{},React);
  deps['../lib/experienceLocation']=load('src/lib/experienceLocation.ts',{},React);
  deps['../lib/benefitSchedule']=load('src/lib/benefitSchedule.ts',deps,React);
@@ -186,3 +189,22 @@ for(const platform of ['ios','android']){
   }
  });
 }
+
+const activeDrop=()=>({version:'v1',phase:'active',startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString(),serverTime:new Date().toISOString(),receivedAt:Date.now(),label:'Promo temporal',details:'Solo esta semana',action:'qr',access:'premium',normalPriceCents:10000,priceCents:7000,currency:'usd'});
+test('a scheduled Drop blocks both QR and external access without changing the usual offer',async()=>{
+ for(const action of ['qr','external']){
+ const h=harness({scheduleOverrides:{...externalOffer,drop:{...activeDrop(),phase:'scheduled',action,startsAt:new Date(Date.now()+3600000).toISOString(),endsAt:new Date(Date.now()+7200000).toISOString()}}});h.render();await settle();const n=h.render();const button=n.find(x=>x.type==='button'&&x.props.accessibilityLabel==='PRÓXIMAMENTE');assert.equal(button.props.disabled,true);button.props.onPress();await settle();assert.equal(h.issues,0);assert.equal(h.opened.length,0);
+ }
+});
+test('Drop QR uses its own deadline, ignores the regular offer pause, and disappears on expiry',async()=>{
+ const drop=activeDrop();const h=harness({scheduleOverrides:{couponStatus:'paused',couponActive:false,drop},dropResponse:async(url)=>({ok:true,json:async()=>url.endsWith('/reservation')?{reserved:false}:{qrDataUrl:'data:image/png;base64,DROP',reference:'DROP-1',expiresAt:drop.endsAt}})});h.render();await settle();let n=h.render();let button=n.find(x=>x.type==='button'&&x.props.accessibilityLabel==='OBTENER BENEFICIO: Venue');assert.equal(button.props.disabled,false);assert.ok(n.some(x=>x.type==='text'&&x.children.includes('OBTENER BENEFICIO')));button.props.onPress();await settle();n=h.render();assert.equal(n.find(x=>x.type==='modal').props.visible,true);assert.ok(n.some(x=>x.type==='text'&&x.children.some(v=>typeof v==='string'&&v.startsWith('Válido hasta'))));
+ h.setSchedule({drop:{...drop,phase:'ended'}});n=h.render();assert.equal(n.find(x=>x.type==='modal').props.visible,false);assert.ok(n.some(x=>x.type==='text'&&x.children.includes('La promoción finalizó. La experiencia sigue disponible con su oferta habitual.')));
+});
+test('free Drop QR routes guests to existing login; premium Drop routes nonmembers to membership',async()=>{
+ for(const access of ['free','premium']){const h=harness({anonymous:true,premium:false,scheduleOverrides:{drop:{...activeDrop(),access}}});h.render();await settle();const button=h.render().find(x=>x.type==='button'&&x.props.accessibilityHint==='El QR vence al finalizar la promoción o en 24 horas.');assert.equal(button.props.disabled,false);button.props.onPress();await settle();assert.deepEqual(h.routes,[access==='free'?'/login':'/club-form']);assert.equal(h.issues,0);}
+});
+test('iOS and Android Drop external buttons request a fresh server grant and restore the usual link after expiry',async()=>{
+ for(const platform of ['ios','android']){let requests=0;const drop={...activeDrop(),action:'external'};const h=harness({platform,scheduleOverrides:{...externalOffer,privateBenefitRequired:false,drop},dropResponse:async(url)=>{requests++;return {ok:true,json:async()=>({url:'https://api.example.test/drops/open/venue?grant=fresh',privateCode:'DROP-ONLY'})};}});h.render();await settle();externalButton(h.render()).props.onPress();await settle();assert.equal(requests,1);assert.deepEqual(h.opened,['https://api.example.test/drops/open/venue?grant=fresh']);assert.ok(h.render().some(x=>x.type==='text'&&x.children.includes('DROP-ONLY')));
+ h.setSchedule({drop:{...drop,phase:'ended'}});const ended=h.render();assert.ok(!ended.some(x=>x.type==='text'&&x.children.includes('DROP-ONLY')));externalButton(ended).props.onPress();await settle();assert.equal(requests,1);assert.equal(h.opened[1],externalOffer.benefitUrl);
+ }
+});
