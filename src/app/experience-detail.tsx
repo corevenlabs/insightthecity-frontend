@@ -1,3 +1,5 @@
+import {useDropClock,dropPrice} from '../lib/drops';
+import {issueDropCode,dropAccess} from '../lib/dropAccess';
 import { scopedBenefitExperience } from '../lib/privateBenefits';
 import { formatBenefitCountdown, useBenefitSchedule } from '../lib/benefitSchedule';
 import { ExperienceSocialLinks } from '../components/ExperienceSocialLinks';
@@ -43,7 +45,7 @@ export default function ExperienceDetailScreen() {
   const currentScope = useRef(requestScope);
   const currentPrivacyScope = useRef(privacyScope);
   const detailRequestVersion = useRef(0);
-  const [benefitCode, setBenefitCode] = useState<(BenefitCode & { scope: string }) | null>(null);
+  const [benefitCode, setBenefitCode] = useState<(BenefitCode & { scope: string;source?:'drop';version?:string }) | null>(null);
   const hasReservation = useBenefitReservation(experience?.id === id && experience?.benefitAction === 'qr' && user?.is_premium ? id : undefined, token, benefitCode?.reference);
   const [benefitLoading, setBenefitLoading] = useState(false);
   const externalLinkOpening = useRef(false);
@@ -51,7 +53,11 @@ export default function ExperienceDetailScreen() {
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const refreshSchedule = useCallback(() => setScheduleRevision(value => value + 1), []);
   const schedule = useBenefitSchedule(experience?.id === id ? experience : undefined, refreshSchedule);
-  const visibleCode = benefitCode?.scope === requestScope && !schedule.blocked ? benefitCode : null;
+  const dropClock=useDropClock(experience&&experience.id===id?experience.drop:undefined,refreshSchedule);
+  const currentDrop=experience&&experience.id===id&&['active','scheduled','checking'].includes(dropClock.phase)?experience.drop:null;
+  const dropReservation=useBenefitReservation(currentDrop?.action==='qr'&&dropClock.phase==='active'&&token?id:undefined,token,benefitCode?.reference,true);
+  const [dropPrivateCode,setDropPrivateCode]=useState<{scope:string;version:string;code:string}|null>(null);
+  const visibleCode = benefitCode?.scope === requestScope && (benefitCode.source==='drop'?dropClock.phase==='active'&&benefitCode.version===currentDrop?.version:!currentDrop&&!schedule.blocked) ? benefitCode : null;
   const [heroTextLayout, setHeroTextLayout] = useState<{ key: string; height: number } | null>(null);
   const { width: availableWidth, height: screenHeight, fontScale = 1 } = useResponsiveLayout();
   const screenWidth = Math.min(availableWidth, 860);
@@ -115,24 +121,34 @@ export default function ExperienceDetailScreen() {
   }
 
   const summary = experience.cardDescription?.trim();
-  const requiresPremium = experience.access === 'premium';
+  const requiresPremium = (currentDrop?.access || experience.access) === 'premium';
   const isLocked = requiresPremium && !user?.is_premium;
-  const isPaidEvent = Boolean(experience.isPaidEvent && experience.ticketUrl);
+  const isPaidEvent = !currentDrop && Boolean(experience.isPaidEvent && experience.ticketUrl);
   const ticketCta = ui(experience.ticketCta?.trim() || '') || ui("COMPRAR BOLETOS");
-  const benefitAction = experience.benefitAction || 'none';
+  const benefitAction = currentDrop?.action || experience.benefitAction || 'none';
   const disclosure = requiresPremium ? partnerDisclosure(experience.partnerOffer, isPaidEvent || (benefitAction === 'external' && Boolean(experience.benefitUrl))) : null;
-  const scheduledQr = !isPaidEvent && benefitAction === 'qr' && (schedule.phase === 'scheduled' || schedule.phase === 'checking');
-  const couponUnavailable = benefitAction === 'qr' && (schedule.blocked || qrUnavailable(experience.couponStatus, Boolean(hasReservation)));
+  const scheduledQr = Boolean(currentDrop&&(dropClock.phase==='scheduled'||dropClock.phase==='checking')) || (!currentDrop && !isPaidEvent && benefitAction === 'qr' && (schedule.phase === 'scheduled' || schedule.phase === 'checking'));
+  const couponUnavailable = !currentDrop && benefitAction === 'qr' && (schedule.blocked || qrUnavailable(experience.couponStatus, Boolean(hasReservation)));
   // A confirmed premium member can retry fetching their private link even if
   // the public snapshot has no URL yet. The server still authorizes every open.
   const canRefreshPrivateLink = Boolean(experience.privateBenefitRequired && token);
-  const hasBenefitAction = requiresPremium && !isLocked && !couponUnavailable && (benefitAction === 'qr' || (benefitAction === 'external' && (Boolean(experience.benefitUrl) || canRefreshPrivateLink)));
-  const benefitCta = ui(experience.benefitCta?.trim() || '') || ui('OBTENER BENEFICIO');
+  const hasBenefitAction = Boolean(currentDrop&&dropClock.phase==='active'&&!isLocked) || requiresPremium && !isLocked && !couponUnavailable && (benefitAction === 'qr' || (benefitAction === 'external' && (Boolean(experience.benefitUrl) || canRefreshPrivateLink)));
+  const benefitCta = currentDrop ? ui(currentDrop.action==='qr'&&!token?'Inicia sesión para obtenerlo':'OBTENER BENEFICIO') : ui(experience.benefitCta?.trim() || '') || ui('OBTENER BENEFICIO');
   const isCtaEnabled = !scheduledQr && (isPaidEvent || isLocked || hasBenefitAction);
   const photos = Array.from(new Set([experience.image, ...(experience.images ?? [])].filter(Boolean)));
 
   async function handleCta() {
     if (!isCtaEnabled || benefitLoading || externalLinkOpening.current) return;
+    if(currentDrop&&!isLocked){
+      if(currentDrop.action==='qr'&&!token)return router.push('/login');
+      setBenefitLoading(true);setBenefitError('');
+      try{
+        if(currentDrop.action==='qr'&&token){const code=await issueDropCode(experience!.id,token);if(currentPrivacyScope.current===privacyScope)setBenefitCode({...code,scope:requestScope,source:'drop',version:currentDrop.version});}
+        else {externalLinkOpening.current=true;await openExperienceLink(async signal=>{const result=await dropAccess(experience!.id,token,signal);if(currentPrivacyScope.current!==privacyScope||signal.aborted)return null;if(result.privateCode)setDropPrivateCode({scope:privacyScope,version:currentDrop.version,code:result.privateCode});return result.url;},()=>currentPrivacyScope.current===privacyScope);}
+      }catch(e){if(currentPrivacyScope.current===privacyScope){setBenefitError(ui(e instanceof Error?e.message:'Promoción no disponible.'));refreshSchedule();}}
+      finally{externalLinkOpening.current=false;setBenefitLoading(false);}
+      return;
+    }
     if (isPaidEvent || (!isLocked && benefitAction === 'external' && (experience?.benefitUrl || canRefreshPrivateLink))) {
       externalLinkOpening.current = true;
       setBenefitLoading(true);
@@ -201,7 +217,7 @@ export default function ExperienceDetailScreen() {
               const height = Math.ceil(nativeEvent.layout.height);
               setHeroTextLayout(current => current?.key === heroLayoutKey && current.height === height ? current : { key: heroLayoutKey, height });
             }}>
-              <ExperienceTags tags={getExperienceTags(experience)} />
+              <ExperienceTags tags={[...(currentDrop?['DROP']:[]),...getExperienceTags(experience)]} />
               <Text style={styles.title}>{experience.title}</Text>
               {!!summary && <Text style={styles.heroSummary} numberOfLines={2} ellipsizeMode="tail">{summary}</Text>}
             </View>
@@ -246,18 +262,21 @@ export default function ExperienceDetailScreen() {
           </View>
         )}
 
-        {requiresPremium && experience.memberBenefit && (
+        {(currentDrop || requiresPremium && experience.memberBenefit) && (
           <View style={styles.benefitCard}>
             <View style={styles.benefitHeading}>
               <Ionicons name="gift-outline" size={20} color={COLORS.gold} />
-              <Text style={styles.benefitLabel}>{ui("BENEFICIO ITC CLUB")}</Text>
+              <Text style={styles.benefitLabel}>{ui(currentDrop?"PROMOCIÓN DROP":"BENEFICIO ITC CLUB")}</Text>
             </View>
-            <Text style={styles.benefitTitle}>{experience.memberBenefit}</Text>
-            {user?.is_premium && experience.privateBenefitCode ? <Text style={styles.benefitTitle}>{ui('Código de descuento')}: {experience.privateBenefitCode}</Text> : null}
-            {!!experience.memberBenefitDetails && <ExpandableText text={experience.memberBenefitDetails} style={styles.benefitDetails} showChevron={false} />}
+            <Text style={styles.benefitTitle}>{currentDrop?.label || experience.memberBenefit}</Text>
+            {!currentDrop && user?.is_premium && experience.privateBenefitCode ? <Text style={styles.benefitTitle}>{ui('Código de descuento')}: {experience.privateBenefitCode}</Text> : null}
+            {!!(currentDrop ? currentDrop.details : experience.memberBenefitDetails) && <ExpandableText text={currentDrop ? currentDrop.details : experience.memberBenefitDetails!} style={styles.benefitDetails} showChevron={false} />}
           </View>
         )}
 
+        {experience.drop&&experience.drop.normalPriceCents!==null&&<Text style={[styles.benefitDetails,{marginHorizontal:20,marginTop:12,color:'#FFFFFF'}]}>{dropClock.phase==='active'&&experience.drop.priceCents!==null?<><Text style={{textDecorationLine:'line-through'}}>{dropPrice(experience.drop.normalPriceCents,experience.drop.currency,language)}</Text>  {dropPrice(experience.drop.priceCents,experience.drop.currency,language)}</>:`${ui('Precio habitual')}: ${dropPrice(experience.drop.normalPriceCents,experience.drop.currency,language)}`}</Text>}
+        {dropClock.phase==='ended'&&experience.drop&&<Text style={[styles.benefitDetails,{marginHorizontal:20,marginTop:12}]}>{ui('La promoción finalizó. La experiencia sigue disponible con su oferta habitual.')}</Text>}
+        {currentDrop&&dropClock.phase==='active'&&user?.is_premium&&dropPrivateCode?.scope===privacyScope&&dropPrivateCode.version===currentDrop.version&&<Text selectable style={[styles.benefitTitle,{marginHorizontal:20,marginTop:12}]}>{ui('Código de descuento')}: {dropPrivateCode.code}</Text>}
         {!!experience.description?.trim() && <ExpandableSection
           key={`${experience.id}-description`}
           title={ui("Descripción")}
@@ -296,14 +315,14 @@ export default function ExperienceDetailScreen() {
           <Text style={styles.recommendationText}>{experience.recommendation}</Text>
         </View>
 
-        {scheduledQr && <View style={styles.countdown} accessible accessibilityRole="text" accessibilityLiveRegion="none">
+        {(scheduledQr || currentDrop&&dropClock.phase==='active') && <View style={styles.countdown} accessible accessibilityRole="text" accessibilityLiveRegion="none">
           <View style={styles.countdownHeading}>
             <Ionicons name="time-outline" size={16} color="#FFFFFF" accessible={false} />
-            <Text style={styles.countdownCaption}>{ui('Disponible en')}</Text>
+            <Text style={styles.countdownCaption}>{ui(currentDrop&&dropClock.phase==='active'?'Termina en':'Disponible en')}</Text>
           </View>
-          <Text style={styles.countdownTime}>{schedule.phase === 'checking'
-            ? ui('Comprobando disponibilidad…') : formatBenefitCountdown(schedule.remainingMs, ui)}</Text>
-          <Text style={styles.countdownHint}>{ui('Se activará automáticamente')}</Text>
+          <Text style={styles.countdownTime}>{(currentDrop?dropClock.phase:schedule.phase) === 'checking'
+            ? ui('Comprobando disponibilidad…') : formatBenefitCountdown(currentDrop?dropClock.remainingMs:schedule.remainingMs, ui)}</Text>
+          {scheduledQr&&<Text style={styles.countdownHint}>{ui('Se activará automáticamente')}</Text>}
         </View>}
 
         <TouchableOpacity
@@ -312,7 +331,7 @@ export default function ExperienceDetailScreen() {
           disabled={!isCtaEnabled || benefitLoading}
           accessibilityRole="button"
           accessibilityLabel={scheduledQr ? ui('PRÓXIMAMENTE') : couponUnavailable && !isLocked && !isPaidEvent ? ui(experience.couponStatus === 'sold_out' ? 'AGOTADO' : 'NO DISPONIBLE') : isPaidEvent ? `${ticketCta}: ${experience.title}` : isLocked ? ui('Suscríbete para desbloquear') : hasBenefitAction ? `${benefitCta}: ${experience.title}` : undefined}
-          accessibilityHint={scheduledQr ? ui('El QR estará disponible cuando comience el beneficio.') : benefitAction === 'qr' && hasBenefitAction ? ui('Genera un código QR válido durante 24 horas') : isPaidEvent || benefitAction === 'external' ? ui("Abre un sitio externo") : undefined}
+          accessibilityHint={currentDrop?.action==='qr'&&!scheduledQr?ui('El QR vence al finalizar la promoción o en 24 horas.'):scheduledQr ? ui('El QR estará disponible cuando comience el beneficio.') : benefitAction === 'qr' && hasBenefitAction ? ui('Genera un código QR válido durante 24 horas') : isPaidEvent || benefitAction === 'external' ? ui("Abre un sitio externo") : undefined}
           accessibilityState={{ disabled: !isCtaEnabled || benefitLoading, busy: benefitLoading }}
         >
           {benefitLoading ? <ActivityIndicator color={COLORS.background} /> : <Ionicons
@@ -327,11 +346,11 @@ export default function ExperienceDetailScreen() {
               ? ticketCta.toUpperCase()
               : isLocked
               ? ui("SUSCRÍBETE PARA DESBLOQUEAR")
-              : benefitAction === 'qr' && hasReservation && !couponUnavailable
+              : benefitAction === 'qr' && (currentDrop?dropReservation:hasReservation) && !couponUnavailable
                 ? ui('VER MI QR')
-              : experience.couponStatus === 'sold_out'
+              : !currentDrop && experience.couponStatus === 'sold_out'
                 ? ui('AGOTADO')
-              : (experience.couponStatus === 'paused' || schedule.blocked)
+              : !currentDrop && (experience.couponStatus === 'paused' || schedule.blocked)
                 ? ui('NO DISPONIBLE')
               : hasBenefitAction
                 ? benefitCta.toUpperCase()
@@ -355,12 +374,12 @@ export default function ExperienceDetailScreen() {
             </TouchableOpacity>
             <ClubLogo width={96} style={{ alignSelf: "center" }} />
             <Text style={styles.qrTitle}>{ui('Tu beneficio está listo')}</Text>
-            <Text style={styles.qrSubtitle}>{experience.memberBenefit || visibleCode?.benefit}</Text>
+            <Text style={styles.qrSubtitle}>{visibleCode?.benefit || experience.memberBenefit}</Text>
             {visibleCode?.qrDataUrl && <View style={styles.qrFrame}>
               <Image source={{ uri: visibleCode.qrDataUrl }} style={styles.qrImage} accessibilityLabel={ui('Código QR para canjear el beneficio')} />
             </View>}
             <Text style={styles.qrInstruction}>{experience.benefitInstructions || ui('Muestra este código al personal para validar el beneficio.')}</Text>
-            <View style={styles.qrValidity}><Ionicons name="time-outline" size={18} color={COLORS.gold} /><Text style={styles.qrValidityText}>{ui('Válido por 24 horas · un solo uso')}</Text></View>
+            <View style={styles.qrValidity}><Ionicons name="time-outline" size={18} color={COLORS.gold} /><Text style={styles.qrValidityText}>{visibleCode?.source==='drop'?`${ui('Válido hasta')} ${new Date(visibleCode.expiresAt).toLocaleString(language)}`:ui('Válido por 24 horas · un solo uso')}</Text></View>
             <Text style={styles.qrReference}>{visibleCode?.reference}</Text>
             <TouchableOpacity style={styles.qrDoneButton} onPress={() => setBenefitCode(null)} accessibilityRole="button"><Text style={styles.qrDoneText}>{ui('LISTO')}</Text></TouchableOpacity>
           </View>

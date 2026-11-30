@@ -11,7 +11,8 @@ export async function fetchExperiences(section?: string, language: AppLanguage =
     headers: { 'Cache-Control': 'no-cache' },
   });
   if (!response.ok) throw new Error('No se pudo actualizar el contenido.');
-  return response.json() as Promise<Experience[]>;
+  const rows=await response.json() as Experience[];
+  return rows.map(item=>({...item,drop:item.drop?{...item.drop,receivedAt:Date.now()}:item.drop}));
 }
 
 export async function fetchExperience(id: string, language: AppLanguage = 'es', token?: string | null, signal?: AbortSignal): Promise<Experience> {
@@ -23,5 +24,5 @@ export async function fetchExperience(id: string, language: AppLanguage = 'es', 
   const item = await response.json() as Experience;
   const responseDate = response.headers?.get?.('Date');
   const serverTime = responseDate && Number.isFinite(Date.parse(responseDate)) ? new Date(responseDate).toISOString() : item.couponServerTime;
-  return { ...item, couponServerTime: serverTime, couponReceivedAt: Date.now() };
+  return { ...item, drop:item.drop?{...item.drop,receivedAt:Date.now()}:item.drop, couponServerTime: serverTime, couponReceivedAt: Date.now() };
 }

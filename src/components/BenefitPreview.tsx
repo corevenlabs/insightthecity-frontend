@@ -5,13 +5,13 @@ import { SaveButton } from './SaveButton';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, StyleSheet, TouchableOpacity, View } from 'react-native';
 import type { Experience } from '../constants/experiences';
 import { useLanguage } from '../context/LanguageContext';
 import { NewsImage } from './NewsImage';
 
-export function BenefitPreview({ experience, width, variant = 'carousel' }: { experience: Experience; width?: number; variant?: 'carousel' | 'grid' }) {
+export function BenefitPreview({ experience, width, variant = 'carousel', footer, benefitLabel }: { experience: Experience; width?: number; variant?: 'carousel' | 'grid';footer?:ReactNode;benefitLabel?:string }) {
   const { ui } = useLanguage();
   const { fontScale, gridCardWidth } = useResponsiveLayout();
   const cardWidth = width ?? gridCardWidth;
@@ -30,9 +30,9 @@ export function BenefitPreview({ experience, width, variant = 'carousel' }: { ex
     const timer = setInterval(() => setIndex(current => (current + 1) % photos.length), 4500);
     return () => clearInterval(timer);
   }, [paused, reduceMotion, photos.length]));
-  const benefit = experience.cardBenefit?.trim() || experience.memberBenefit?.trim();
+  const benefit = benefitLabel || experience.cardBenefit?.trim() || experience.memberBenefit?.trim();
   return <View style={[s.card, variant === 'grid' && s.gridCard, { width: width ?? '100%' }]}>
-    <TouchableOpacity style={[s.imageWrap, { minHeight: Math.max(230, 210 * fontScale) }]} activeOpacity={0.85} accessibilityRole="button"
+    <TouchableOpacity style={[s.imageWrap, { minHeight: Math.max(footer?290:230, (footer?270:210) * fontScale) }]} activeOpacity={0.85} accessibilityRole="button"
       accessibilityLabel={ui('Abrir {title}', { title: experience.title })}
       onPress={() => router.push({ pathname: '/experience-detail', params: { id: experience.id } })}>
       <NewsImage uri={photos[index] || experience.image} style={s.image} accessibilityLabel={experience.title} loadingPlaceholder={variant === 'carousel'} />
@@ -41,6 +41,7 @@ export function BenefitPreview({ experience, width, variant = 'carousel' }: { ex
         <Text style={s.title} numberOfLines={2}>{experience.title}</Text>
         {!!experience.cardDescription && <Text style={s.description} numberOfLines={2}>{experience.cardDescription}</Text>}
         <Text style={s.region} numberOfLines={1}>{experience.region ?? 'NY'}</Text>
+        {footer}
       </View>
     </TouchableOpacity>
     {!!benefit && <View style={s.badge} pointerEvents="none"><Ionicons name="pricetag" size={14} color="#FDDD56" /><Text style={s.badgeText} numberOfLines={1}>{benefit}</Text></View>}
