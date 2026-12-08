@@ -9,7 +9,8 @@ import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } fro
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLanguage } from '../../context/LanguageContext';
 import type { Experience } from '../../constants/experiences';
-import { getExperienceTags, matchesExperienceTags } from '../../lib/experienceFilters';
+import { matchesExperienceTags } from '../../lib/experienceFilters';
+import { findExperienceResults } from '../../lib/catalogSearch';
 import { fetchExperiences } from '../../lib/experiences';
 
 const CONTENT_SECTIONS = new Set(['ny_al_dia', 'que_hacer']);
@@ -34,11 +35,7 @@ export default function ExploreScreen() {
     return () => { active = false; };
   }, [language]));
 
-  const searchResults = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return items.filter((event) => !term || [event.title, event.location, ...getExperienceTags(event)]
-      .some((value) => value?.toLowerCase().includes(term)));
-  }, [items, search]);
+  const searchResults = useMemo(() => findExperienceResults(items, search), [items, search]);
   const filteredEvents = useMemo(
     () => searchResults.filter((event) => matchesExperienceTags(event, selectedFilter)),
     [searchResults, selectedFilter],
