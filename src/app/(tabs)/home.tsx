@@ -1,4 +1,3 @@
-import {DropTimeLabel} from '../../components/DropTimeLabel';
 import {DropCard} from '../../components/DropCard';
 import {dropState} from '../../lib/drops';
 import { itcRecommendedExperiences } from '../../lib/itcRecommendations';
@@ -414,7 +413,7 @@ export default function HomeScreen() {
 
         <Animated.View style={entrance[2]}>
         {catalog.some(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase))&&<>
-        <View style={styles.sectionHeader}><View style={styles.dropTitleRow}><Text style={styles.sectionTitle}>DROPS</Text><DropTimeLabel /></View><TouchableOpacity style={styles.sectionHeaderAction} accessibilityRole="button" onPress={()=>router.push('/drops')}><Text style={styles.seeMore}>{t('common.seeAll')}</Text><Ionicons name="chevron-forward" size={16} color={COLORS.gold}/></TouchableOpacity></View>
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>DROPS <Text style={styles.headerBrandGold}>{ui('Por tiempo limitado').toUpperCase()}</Text></Text><TouchableOpacity style={styles.sectionHeaderAction} accessibilityRole="button" onPress={()=>router.push('/drops')}><Text style={styles.seeMore}>{t('common.seeAll')}</Text><Ionicons name="chevron-forward" size={16} color={COLORS.gold}/></TouchableOpacity></View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.benefitsCarousel}>{catalog.filter(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase)).map(item=><DropCard key={item.id} experience={item} width={benefitCardWidth}/>)}</ScrollView>
         </>}
 
@@ -736,7 +735,6 @@ clubGold: {
     color: '#000',
   },
 
-  dropTitleRow: {flex:1,minWidth:0,flexDirection:'row',alignItems:'center',flexWrap:'wrap',columnGap:10,rowGap:8,marginRight:8},
   sectionHeader: {
     marginTop: 24,
     marginBottom: 8,
