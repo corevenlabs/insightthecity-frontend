@@ -412,6 +412,12 @@ export default function HomeScreen() {
         </Animated.View>
 
         <Animated.View style={entrance[2]}>
+        {catalog.some(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase))&&<>
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>DROPS</Text><TouchableOpacity style={styles.sectionHeaderAction} accessibilityRole="button" onPress={()=>router.push('/drops')}><Text style={styles.seeMore}>{t('common.seeAll')}</Text><Ionicons name="chevron-forward" size={16} color={COLORS.gold}/></TouchableOpacity></View>
+        <Text style={[styles.emptyText,{color:'#FFFFFF',marginTop:-8,marginBottom:12}]}>{ui('Por tiempo limitado')}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.benefitsCarousel}>{catalog.filter(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase)).map(item=><DropCard key={item.id} experience={item} width={benefitCardWidth}/>)}</ScrollView>
+        </>}
+
         {/* BENEFICIOS ITC CLUB */}
 
         <View style={styles.sectionHeader}>
@@ -445,11 +451,6 @@ export default function HomeScreen() {
         </ScrollView>}
         {selectedTags.length > 0 && !clubBenefits.some(item => matchesExperienceTags(item, selectedTags)) && <Text style={styles.emptyText}>{ui('No hay beneficios con estos filtros.')}</Text>}
 
-        {catalog.some(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase))&&<>
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>DROPS</Text><TouchableOpacity style={styles.sectionHeaderAction} accessibilityRole="button" onPress={()=>router.push('/drops')}><Text style={styles.seeMore}>{t('common.seeAll')}</Text><Ionicons name="chevron-forward" size={16} color={COLORS.gold}/></TouchableOpacity></View>
-        <Text style={[styles.emptyText,{color:'#FFFFFF',marginTop:-8,marginBottom:12}]}>{ui('Por tiempo limitado')}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.benefitsCarousel}>{catalog.filter(item=>matchesExperienceTags(item,selectedTags)&&['scheduled','active','checking'].includes(dropState(item.drop,dropTick).phase)).map(item=><DropCard key={item.id} experience={item} width={benefitCardWidth}/>)}</ScrollView>
-        </>}
         {/* ITC RECOMIENDA */}
 
         <View style={styles.sectionHeader}>
