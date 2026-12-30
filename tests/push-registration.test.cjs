@@ -22,6 +22,7 @@ function setup() {
     'expo-constants': { __esModule: true, default: { expoConfig: { extra: { eas: { projectId: 'p' } } } } },
     'expo-notifications': notifications,
     'react-native': { Platform: { get OS() { return state.platform; } }, Linking: { openSettings: async () => {} } },
+    './cityNotificationPrompt': { CITY_NOTICE_ROUND: 'city-events-2026-12-r2' },
     '../constants/api': { API_URL: 'https://api.example.test' },
   };
   const fetch = async (url, options) => {
@@ -96,7 +97,7 @@ test('opt-ins report the version of the text the person saw', async () => {
   await push.setSavedReminders('s', true);
   await push.setPromotionNotices('s', false);
   await push.setAccountNotices('s', false);
-  assert.deepEqual(state.calls.map((call) => call[2]), [{ saved: true, textVersion: 'push-2026-11' }, { promotions: false, textVersion: 'city-events-2026-12' }, { account: false }]);
+  assert.deepEqual(state.calls.map((call) => call[2]), [{ saved: true, textVersion: 'push-2026-11' }, { promotions: false, textVersion: 'city-events-2026-12-r2' }, { account: false }]);
 });
 
 for (const platform of ['ios', 'android']) {
@@ -108,7 +109,7 @@ for (const platform of ['ios', 'android']) {
     assert.equal(state.prompts, 1);
     assert.deepEqual(state.calls.map(call => [call[0], call[1], call[2]]), [
       ['PUT', '/api/users/me/push-token', { token: TOKEN, platform }],
-      ['PATCH', '/api/users/me/notification-preferences', { promotions: true, textVersion: 'city-events-2026-12' }],
+      ['PATCH', '/api/users/me/notification-preferences', { promotions: true, textVersion: 'city-events-2026-12-r2' }],
     ]);
   });
 }

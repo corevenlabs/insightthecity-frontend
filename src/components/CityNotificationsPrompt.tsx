@@ -7,7 +7,7 @@ import { Text } from './typography';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { saveAccountLocalItem } from '../lib/accountLocalData';
-import { CITY_NOTICE_COPY, cityNoticeChoiceKey, shouldOfferCityNotices } from '../lib/cityNotificationPrompt';
+import { CITY_NOTICE_ROUND, CITY_NOTICE_COPY, cityNoticeChoiceKey, shouldOfferCityNotices } from '../lib/cityNotificationPrompt';
 import { enablePromotionNotifications, openNotificationSettings, pushPermission, setPromotionNotices } from '../lib/pushNotifications';
 
 type Dialog = { account: number; phase: 'offer' | 'success'; error?: string; denied?: boolean } | null;
@@ -33,7 +33,8 @@ export function CityNotificationsPromptSession() {
   const accountId = user?.id;
   const eligibleScreen = pathname === '/home' && foreground && !loading && !biometricLocked;
   const promotions = user?.notification_preferences?.promotions;
-  const choiceMade = user?.notification_preferences?.promotionsChoiceMade;
+  const round = user?.notification_preferences?.cityNoticeRound;
+  const answered = user?.notification_preferences?.cityNoticeAnswered;
 
   useEffect(() => {
     mounted.current = true;
@@ -42,19 +43,19 @@ export function CityNotificationsPromptSession() {
   }, []);
 
   useEffect(() => {
-    if (!eligibleScreen || !accountId || !token || promotions === true || choiceMade !== false || offered.current.has(accountId)) return;
+    if (!eligibleScreen || !accountId || !token || promotions === true || round !== CITY_NOTICE_ROUND || answered !== false || offered.current.has(accountId)) return;
     let active = true;
     const id = accountId;
     const timer = setTimeout(() => {
       void Promise.all([AsyncStorage.getItem(cityNoticeChoiceKey(id)), pushPermission()]).then(([localChoice, permission]) => {
-        if (active && shouldOfferCityNotices({ promotions, choiceMade, localChoice, permission })) {
+        if (active && shouldOfferCityNotices({ promotions, round, answered, localChoice, permission })) {
           offered.current.add(id);
-          setDialog({ account: id, phase: 'offer' });
+          setDialog({ account: id, phase: 'offer', denied: permission === 'denied', error: permission === 'denied' ? copy.denied : undefined });
         }
       }).catch(() => undefined); // Do not interrupt entering the app if local storage is unavailable.
     }, 900);
     return () => { active = false; clearTimeout(timer); };
-  }, [eligibleScreen, accountId, token, promotions, choiceMade]);
+  }, [eligibleScreen, accountId, token, promotions, round, answered, copy.denied]);
 
   useEffect(() => {
     if (dialog?.phase !== 'success') return;
@@ -109,7 +110,7 @@ export function CityNotificationsPromptSession() {
   };
 
   const visible = !!dialog && dialog.account === user?.id && eligibleScreen
-    && (dialog.phase === 'success' || (promotions !== true && choiceMade === false));
+    && (dialog.phase === 'success' || (promotions !== true && round === CITY_NOTICE_ROUND && answered === false));
   return <Modal transparent visible={visible} animationType="fade" onRequestClose={dismiss}>
     <View style={styles.backdrop}>
       <View style={styles.card} accessibilityViewIsModal>
