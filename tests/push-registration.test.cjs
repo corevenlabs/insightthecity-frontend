@@ -7,25 +7,28 @@ const TOKEN = 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]';
 
 function setup() {
   const store = new Map();
-  const state = { permission: 'granted', online: true, calls: [], store };
+  const state = { permission: 'granted', requestedPermission: 'granted', prompts: 0, native: true, platform: 'ios', failPath: null, online: true, calls: [], store };
   const notifications = {
     IosAuthorizationStatus: { NOT_DETERMINED: 0, DENIED: 1 },
-    getPermissionsAsync: async () => ({ granted: state.permission === 'granted', ios: { status: state.permission === 'granted' ? 2 : state.permission === 'denied' ? 1 : 0 } }),
+    requestPermissionsAsync: async () => { state.prompts++; state.permission = state.requestedPermission; },
+    setNotificationChannelAsync: async () => {},
+    AndroidImportance: { HIGH: 4, DEFAULT: 3 },
+    getPermissionsAsync: async () => ({ canAskAgain: state.permission === 'undetermined', granted: state.permission === 'granted', ios: { status: state.permission === 'granted' ? 2 : state.permission === 'denied' ? 1 : 0 } }),
     getExpoPushTokenAsync: async () => ({ data: TOKEN }),
   };
   const dependencies = {
     '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async (k) => store.get(k) ?? null, setItem: async (k, v) => { store.set(k, v); }, removeItem: async (k) => { store.delete(k); } } },
-    expo: { requireOptionalNativeModule: () => ({}) },
+    expo: { requireOptionalNativeModule: () => state.native ? {} : null },
     'expo-constants': { __esModule: true, default: { expoConfig: { extra: { eas: { projectId: 'p' } } } } },
     'expo-notifications': notifications,
-    'react-native': { Platform: { OS: 'ios' }, Linking: { openSettings: async () => {} } },
+    'react-native': { Platform: { get OS() { return state.platform; } }, Linking: { openSettings: async () => {} } },
     '../constants/api': { API_URL: 'https://api.example.test' },
   };
   const fetch = async (url, options) => {
     await new Promise((resolve) => setImmediate(resolve));
     if (!state.online) throw new Error('offline');
     state.calls.push([options.method, new URL(url).pathname, JSON.parse(options.body), options.headers.Authorization]);
-    return { ok: true };
+    return { ok: new URL(url).pathname !== state.failPath };
   };
   const module = { exports: {} };
   const source = ts.transpileModule(fs.readFileSync('src/lib/pushNotifications.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
@@ -93,5 +96,61 @@ test('opt-ins report the version of the text the person saw', async () => {
   await push.setSavedReminders('s', true);
   await push.setPromotionNotices('s', false);
   await push.setAccountNotices('s', false);
-  assert.deepEqual(state.calls.map((call) => call[2]), [{ saved: true, textVersion: 'push-2026-11' }, { promotions: false, textVersion: 'push-2026-11' }, { account: false }]);
+  assert.deepEqual(state.calls.map((call) => call[2]), [{ saved: true, textVersion: 'push-2026-11' }, { promotions: false, textVersion: 'city-events-2026-12' }, { account: false }]);
+});
+
+for (const platform of ['ios', 'android']) {
+  test(`${platform}: activation asks permission, registers, then records explicit promotional consent`, async () => {
+    const { push, state } = setup();
+    state.platform = platform;
+    state.permission = 'undetermined';
+    assert.equal(await push.enablePromotionNotifications('session-a', 'es'), 'enabled');
+    assert.equal(state.prompts, 1);
+    assert.deepEqual(state.calls.map(call => [call[0], call[1], call[2]]), [
+      ['PUT', '/api/users/me/push-token', { token: TOKEN, platform }],
+      ['PATCH', '/api/users/me/notification-preferences', { promotions: true, textVersion: 'city-events-2026-12' }],
+    ]);
+  });
+}
+
+test('rejecting phone permission never registers or enables promotions', async () => {
+  const { push, state } = setup();
+  state.permission = 'undetermined'; state.requestedPermission = 'denied';
+  assert.equal(await push.enablePromotionNotifications('s', 'en'), 'denied');
+  assert.equal(state.prompts, 1);
+  assert.deepEqual(state.calls, []);
+});
+
+test('a missing native notifications module is safe and never changes preferences', async () => {
+  const { push, state } = setup(); state.native = false;
+  assert.equal(await push.enablePromotionNotifications('s', 'pt'), 'unsupported');
+  assert.equal(state.prompts, 0); assert.deepEqual(state.calls, []);
+});
+
+test('registration failure does not enable promotions or report success', async () => {
+  const { push, state } = setup(); state.failPath = '/api/users/me/push-token';
+  assert.equal(await push.enablePromotionNotifications('s', 'es'), 'registration_failed');
+  assert.equal(state.calls.length, 1);
+});
+
+test('consent storage failure reports an error so activation can be retried', async () => {
+  const { push, state } = setup(); state.failPath = '/api/users/me/notification-preferences';
+  assert.equal(await push.enablePromotionNotifications('s', 'es'), 'preference_failed');
+  state.failPath = null;
+  assert.equal(await push.enablePromotionNotifications('s', 'es'), 'enabled');
+});
+
+test('a changed account cancels before promotional consent is saved', async () => {
+  const { push, state } = setup();
+  assert.equal(await push.enablePromotionNotifications('s', 'es', () => state.calls.length === 0), 'canceled');
+  assert.deepEqual(state.calls.map(call => call[0]), ['PUT']);
+  assert.equal(await push.enablePromotionNotifications('other', 'es', () => false), 'canceled');
+  assert.equal(state.calls.length, 1);
+});
+
+test('background registration never asks permission or turns on promotions', async () => {
+  const { push, state } = setup();
+  await push.syncPushToken('s', 'es'); await push.refreshPushRegistration('s', 'es');
+  assert.equal(state.prompts, 0);
+  assert.ok(state.calls.every(call => call[0] !== 'PATCH'));
 });

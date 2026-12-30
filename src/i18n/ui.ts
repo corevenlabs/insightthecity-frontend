@@ -13,6 +13,7 @@ export const UI_TRANSLATIONS = {
   "Por ahora este contenido solo está disponible en español.": { en: "For now, this content is only available in Spanish.", pt: "Por enquanto, este conteúdo está disponível apenas em espanhol." },
   "Novedades y promociones": { en: "News and promotions", pt: "Novidades e promoções" },
   "Nuevas experiencias, beneficios y planes del Club. Como máximo una cada 12 horas.": { en: "New experiences, benefits and Club plans. At most one every 12 hours.", pt: "Novas experiências, benefícios e planos do Club. No máximo uma a cada 12 horas." },
+  "Nuevos planes gratuitos, descuentos, experiencias y eventos de NY y NJ.": { en: "New free plans, discounts, experiences and events in NY and NJ.", pt: "Novos passeios gratuitos, descontos, experiências e eventos em NY e NJ." },
   "Las notificaciones están desactivadas en los ajustes de tu teléfono.": { en: "Notifications are turned off in your phone settings.", pt: "As notificações estão desativadas nos ajustes do seu telefone." },
   "ABRIR AJUSTES": { en: "OPEN SETTINGS", pt: "ABRIR AJUSTES" },
   "ACTIVAR NOTIFICACIONES": { en: "TURN ON NOTIFICATIONS", pt: "ATIVAR NOTIFICAÇÕES" },
