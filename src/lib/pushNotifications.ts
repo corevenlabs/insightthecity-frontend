@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
 import { Linking, Platform } from 'react-native';
 
+import { CITY_NOTICE_ROUND } from './cityNotificationPrompt';
 import { API_URL } from '../constants/api';
 import type { AppLanguage } from '../i18n/ui';
 
@@ -18,7 +19,7 @@ const STORED_TOKEN_KEY = 'itc_push_token';
 const RELEASE_KEY = 'itc_push_token_release';
 // Version of the texts next to the switches. Change it whenever those texts change.
 const TEXT_VERSION = 'push-2026-11';
-export const PROMOTIONS_TEXT_VERSION = 'city-events-2026-12';
+export const PROMOTIONS_TEXT_VERSION = CITY_NOTICE_ROUND;
 const CHANNEL_NAMES: Record<AppLanguage, string> = { es: 'Cuenta y membresía', en: 'Account and membership', pt: 'Conta e assinatura' };
 const SAVED_CHANNEL_NAMES: Record<AppLanguage, string> = { es: 'Recordatorios de guardados', en: 'Saved reminders', pt: 'Lembretes de salvos' };
 const PROMOTIONS_CHANNEL_NAMES: Record<AppLanguage, string> = { es: 'Novedades y promociones', en: 'News and promotions', pt: 'Novidades e promoções' };

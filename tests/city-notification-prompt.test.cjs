@@ -10,11 +10,12 @@ function load(file, dependencies = {}, globals = {}) {
   return module.exports;
 }
 const helper = load('src/lib/cityNotificationPrompt.ts');
-test('only an undecided person with a supported, permitted or askable device sees the invitation', () => {
-  const fresh = { promotions: false, choiceMade: false, localChoice: null, permission: 'granted' };
+test('the new round re-asks supported devices once, independently of older decisions', () => {
+  const fresh = { promotions: false, round: helper.CITY_NOTICE_ROUND, answered: false, localChoice: null, permission: 'granted' };
   assert.equal(helper.shouldOfferCityNotices(fresh), true);
   assert.equal(helper.shouldOfferCityNotices({ ...fresh, permission: 'undetermined' }), true);
-  for (const change of [{ promotions: true }, { choiceMade: true }, { choiceMade: undefined }, { localChoice: 'dismissed' }, { localChoice: 'enabled' }, { permission: 'denied' }, { permission: 'unsupported' }]) {
+  assert.equal(helper.shouldOfferCityNotices({ ...fresh, permission: 'denied' }), true);
+  for (const change of [{ promotions: true }, { answered: true }, { answered: undefined }, { round: undefined }, { round: 'old-round' }, { localChoice: 'dismissed' }, { localChoice: 'enabled' }, { permission: 'unsupported' }]) {
     assert.equal(helper.shouldOfferCityNotices({ ...fresh, ...change }), false);
   }
   assert.notEqual(helper.cityNoticeChoiceKey(1), helper.cityNoticeChoiceKey(2));
@@ -30,7 +31,7 @@ function setup() {
   const slots = [], effects = [], timers = new Map(), pendingEffects = [];
   let nextTimer = 1, appListener;
   const state = {
-    user: { id: 1, notification_preferences: { promotions: false, promotionsChoiceMade: false } }, token: 'session-1',
+    user: { id: 1, notification_preferences: { promotions: false, promotionsChoiceMade: false, cityNoticeRound: helper.CITY_NOTICE_ROUND, cityNoticeAnswered: false } }, token: 'session-1',
     language: 'es', path: '/home', permission: 'granted', activation: 'enabled', calls: [], storage: new Map(), loading: false, biometricLocked: false,
   };
   const react = {
@@ -105,13 +106,47 @@ test('returning from phone settings allows retrying registration after permissio
 test('switching accounts during activation cannot show success for the new account', async () => {
   const r = setup(); let release; r.state.waitActivation = new Promise(resolve => { release = resolve; });
   let nodes = await offer(r); buttons(nodes)[0].props.onPress();
-  r.state.user = { id: 2, notification_preferences: { promotions: false, promotionsChoiceMade: false } }; r.state.token = 'session-2'; r.render();
+  r.state.user = { id: 2, notification_preferences: { promotions: false, promotionsChoiceMade: false, cityNoticeRound: helper.CITY_NOTICE_ROUND, cityNoticeAnswered: false } }; r.state.token = 'session-2'; r.render();
   release(); await settle(); nodes = r.render();
   assert.equal(modal(nodes).props.visible, false);
   assert.equal(r.state.storage.size, 0);
 });
 test('guests, explicit previous choices, and non-home screens are not interrupted', async () => {
-  for (const configure of [r => { r.state.user = null; r.state.token = null; }, r => { r.state.path = '/experience-detail'; }, r => { r.state.user.notification_preferences.promotionsChoiceMade = true; }, r => { r.state.biometricLocked = true; }]) {
+  for (const configure of [r => { r.state.user = null; r.state.token = null; }, r => { r.state.path = '/experience-detail'; }, r => { r.state.user.notification_preferences.cityNoticeAnswered = true; }, r => { r.state.biometricLocked = true; }]) {
     const r = setup(); configure(r); assert.equal(modal(await offer(r)).props.visible, false);
   }
+});
+
+test('a previous rejection reappears in the new round without activating anything', async () => {
+  const r = setup();
+  r.state.user.notification_preferences.promotionsChoiceMade = true;
+  r.state.storage.set('itc:city-notice-choice:1', 'dismissed');
+  const nodes = await offer(r);
+  assert.equal(modal(nodes).props.visible, true);
+  assert.equal(r.state.calls.length, 0);
+  assert.equal(r.state.user.notification_preferences.promotions, false);
+});
+test('a phone permission previously denied shows a one-time settings path without requesting permission', async () => {
+  const r = setup(); r.state.permission = 'denied';
+  r.state.user.notification_preferences.promotionsChoiceMade = true;
+  let nodes = await offer(r);
+  assert.equal(modal(nodes).props.visible, true);
+  assert.match(text(nodes), /Abrir ajustes/);
+  buttons(nodes)[0].props.onPress();
+  assert.deepEqual(r.state.calls, ['settings']);
+  buttons(nodes)[1].props.onPress(); await settle();
+  assert.equal(modal(r.render()).props.visible, false);
+  assert.ok(!r.state.calls.includes('activate'));
+});
+test('rejecting this round suppresses it after restarting, while the older rejection is retained', async () => {
+  const first = setup(); first.state.storage.set('itc:city-notice-choice:1', 'dismissed');
+  let nodes = await offer(first); buttons(nodes)[1].props.onPress(); await settle();
+  const second = setup(); second.state.storage = new Map(first.state.storage);
+  assert.equal(modal(await offer(second)).props.visible, false);
+  assert.equal(second.state.storage.get('itc:city-notice-choice:1'), 'dismissed');
+});
+test('already enabled users are not interrupted and remain enabled', async () => {
+  const r = setup(); r.state.user.notification_preferences.promotions = true;
+  assert.equal(modal(await offer(r)).props.visible, false);
+  assert.equal(r.state.calls.length, 0);
 });

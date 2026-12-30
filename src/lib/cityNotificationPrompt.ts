@@ -1,13 +1,14 @@
 import type { PushPermission } from './pushNotifications';
 import type { AppLanguage } from '../i18n/ui';
 
-export const cityNoticeChoiceKey = (accountId: number) => `itc:city-notice-choice:${accountId}`;
+export const CITY_NOTICE_ROUND = 'city-events-2026-12-r2';
+export const cityNoticeChoiceKey = (accountId: number | string) => `itc:city-notice-choice:${CITY_NOTICE_ROUND}:${accountId}`;
 
 export function shouldOfferCityNotices(options: {
-  promotions?: boolean; choiceMade?: boolean; localChoice: string | null; permission: PushPermission;
+  promotions?: boolean; round?: string; answered?: boolean; localChoice: string | null; permission: PushPermission;
 }): boolean {
-  return options.promotions !== true && options.choiceMade === false && options.localChoice === null
-    && ['granted', 'undetermined'].includes(options.permission);
+  return options.promotions !== true && options.round === CITY_NOTICE_ROUND && options.answered === false && options.localChoice === null
+    && ['granted', 'undetermined', 'denied'].includes(options.permission);
 }
 
 export const CITY_NOTICE_COPY: Record<AppLanguage, {
