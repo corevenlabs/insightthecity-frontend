@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const ts=require('typescript'),vm=require('node:vm'),fs=require('node:fs');
 function setup(){
- const data=new Map([['itc:saved:42','private'],['itc:recent-searches:42','private'],['itc:saved:43','keep']]);
+ const data=new Map([['itc:saved:42','private'],['itc:recent-searches:42','private'],['itc:saved:43','keep'],['itc:city-notice-choice:42','dismissed']]);
  let fail=false;
  const storage={getItem:async k=>data.get(k)||null,setItem:async(k,v)=>{data.set(k,v);},removeItem:async k=>data.delete(k),multiRemove:async keys=>{if(fail)throw Error('disk');keys.forEach(k=>data.delete(k));}};
  const module={exports:{}};
@@ -13,6 +13,8 @@ test('deletion removes only that account and prevents queued late writes',async(
  const {api,data}=setup();
  await Promise.all([api.saveAccountLocalItem('itc:saved:42','late'),api.deleteAccountLocalData(42),api.saveAccountLocalItem('itc:recent-searches:42','late')]);
  assert.equal(data.has('itc:saved:42'),false);assert.equal(data.has('itc:recent-searches:42'),false);assert.equal(data.get('itc:saved:43'),'keep');
+ await api.saveAccountLocalItem('itc:city-notice-choice:42','late');
+ assert.equal(data.has('itc:city-notice-choice:42'),false);
 });
 test('failed device cleanup stays pending and resumes successfully',async()=>{
  const {api,data,fail}=setup();fail(true);

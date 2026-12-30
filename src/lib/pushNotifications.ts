@@ -18,6 +18,7 @@ const STORED_TOKEN_KEY = 'itc_push_token';
 const RELEASE_KEY = 'itc_push_token_release';
 // Version of the texts next to the switches. Change it whenever those texts change.
 const TEXT_VERSION = 'push-2026-11';
+export const PROMOTIONS_TEXT_VERSION = 'city-events-2026-12';
 const CHANNEL_NAMES: Record<AppLanguage, string> = { es: 'Cuenta y membresía', en: 'Account and membership', pt: 'Conta e assinatura' };
 const SAVED_CHANNEL_NAMES: Record<AppLanguage, string> = { es: 'Recordatorios de guardados', en: 'Saved reminders', pt: 'Lembretes de salvos' };
 const PROMOTIONS_CHANNEL_NAMES: Record<AppLanguage, string> = { es: 'Novedades y promociones', en: 'News and promotions', pt: 'Novidades e promoções' };
@@ -129,7 +130,7 @@ async function register(authToken: string | null, language: AppLanguage): Promis
 }
 
 // Asks for permission (only call it from a user action) and registers the device when granted.
-export async function enablePushNotifications(authToken: string | null, language: AppLanguage): Promise<PushPermission> {
+async function requestPushPermission(language: AppLanguage): Promise<PushPermission> {
   const Notifications = notificationsModule();
   if (!Notifications) return 'unsupported';
   const current = await pushPermission();
@@ -141,9 +142,28 @@ export async function enablePushNotifications(authToken: string | null, language
       return 'unsupported';
     }
   }
-  const result = await pushPermission();
-  if (result === 'granted') await syncPushToken(authToken, language);
-  return result;
+  return pushPermission();
+}
+
+export async function enablePushNotifications(authToken: string | null, language: AppLanguage): Promise<PushPermission> {
+  const permission = await requestPushPermission(language);
+  if (permission === 'granted') await syncPushToken(authToken, language);
+  return permission;
+}
+
+export type PromotionActivation = 'enabled' | 'denied' | 'unsupported' | 'registration_failed' | 'preference_failed' | 'canceled';
+
+// A success is shown only after phone permission, device registration and explicit consent are confirmed.
+export async function enablePromotionNotifications(authToken: string, language: AppLanguage, isCurrent: () => boolean = () => true): Promise<PromotionActivation> {
+  if (!isCurrent()) return 'canceled';
+  const permission = await requestPushPermission(language);
+  if (!isCurrent()) return 'canceled';
+  if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'unsupported';
+  if (!await syncPushToken(authToken, language)) return 'registration_failed';
+  if (!isCurrent()) return 'canceled';
+  try { await setPromotionNotices(authToken, true); }
+  catch { return 'preference_failed'; }
+  return isCurrent() ? 'enabled' : 'canceled';
 }
 
 // Unlinks this device. It needs no session, so it also works after one expired and can be retried later.
@@ -189,7 +209,7 @@ export async function syncSavedExperiences(authToken: string, ids: string[]): Pr
 }
 
 export async function setPromotionNotices(authToken: string, enabled: boolean): Promise<void> {
-  await request('/api/users/me/notification-preferences', 'PATCH', authToken, { promotions: enabled, textVersion: TEXT_VERSION });
+  await request('/api/users/me/notification-preferences', 'PATCH', authToken, { promotions: enabled, textVersion: PROMOTIONS_TEXT_VERSION });
 }
 
 // Campaign id carried by a panel notification, or null.

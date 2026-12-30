@@ -254,7 +254,7 @@ export default function ProfileScreen() {
                 <Switch value={user.notification_preferences?.saved === true} disabled={noticesBusy} onValueChange={(value) => void toggleNotices('saved', value)} trackColor={{ true: GOLD, false: '#444' }} thumbColor="#FFF" accessibilityLabel={ui('Recordatorios de guardados')} />
               </View>
               <View style={styles.noticeSwitchRow}>
-                <View style={styles.noticeSwitchText}><Text style={styles.noticeSwitchLabel}>{ui('Novedades y promociones')}</Text><Text style={styles.noticeSwitchHint}>{ui('Nuevas experiencias, beneficios y planes del Club. Como máximo una cada 12 horas.')}</Text></View>
+                <View style={styles.noticeSwitchText}><Text style={styles.noticeSwitchLabel}>{ui('Novedades y promociones')}</Text><Text style={styles.noticeSwitchHint}>{ui('Nuevos planes gratuitos, descuentos, experiencias y eventos de NY y NJ.')}</Text></View>
                 <Switch value={user.notification_preferences?.promotions === true} disabled={noticesBusy} onValueChange={(value) => void toggleNotices('promotions', value)} trackColor={{ true: GOLD, false: '#444' }} thumbColor="#FFF" accessibilityLabel={ui('Novedades y promociones')} />
               </View>
             </>
